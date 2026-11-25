@@ -6,13 +6,13 @@ Software engineer and architect building enterprise applications, backend
 systems, and software platforms. My core expertise is **Java, Golang, Spring Boot, microservices,
 and system integration** — from mobile apps and enterprise platforms to restaurant ordering and
 payment systems. I have led engineering teams and owned architecture across product, backend, and
-DevOps. More recently I have been building **AI-based applications** with LLMs, Spring AI, RAG,
-and AI agents.
+DevOps. More recently I have been building **AI-based applications** with LLMs, Spring AI, MCP,
+RAG, and AI agents.
 
 Based in Indonesia.
 
-**Currently:** building an AI ordering assistant on Spring AI, connecting LLMs to real product
-and business data through backend APIs.
+**Currently:** building MCP-backed AI assistance and retention analytics for a multi-service POS
+platform, connecting LLMs to real product, order and customer data through backend tools.
 
 ---
 
@@ -36,7 +36,7 @@ and business data through backend APIs.
 
 - **Languages:** Java (EE/SE), Golang, Kotlin, PHP, JavaScript, C#
 - **Frameworks:** Spring Boot, Spring MVC, Spring Security, Spring AI, Hibernate, MyBatis, JPA, Laravel
-- **AI:** LLM integration, RAG, AI agents, tool calling, Ollama
+- **AI:** LLM integration, MCP, RAG, AI agents, tool calling, Ollama
 - **Cloud & Infra:** AWS, GCP, Docker, Kubernetes, Jenkins, CI/CD
 - **Databases:** PostgreSQL, MySQL, Oracle, SQL Server, MongoDB
 - **Messaging & Caching:** RabbitMQ, Redis
@@ -46,32 +46,38 @@ and business data through backend APIs.
 
 ## Featured Projects
 
-### [POS Harmoni](https://github.com/husainahmad/ai-order) — POS & AI Ordering Assistant
+### [POS Harmoni](https://github.com/husainahmad/dashboard) — POS Platform with MCP & Retention Analytics
 An independent POS platform for restaurant operations: order management, menu management,
-payments, promotions, and inventory — with an AI ordering assistant built on Spring AI and LLMs.
+payments, promotions, customer retention, and reporting — with a stateless page assistant
+powered by Spring AI and MCP tools.
 
-- Integrated LLMs with backend services using **Spring AI**.
-- Implemented **tool calling** so the assistant retrieves real product and SKU data through APIs
-  instead of inventing it.
-- Explored **RAG** to give the assistant relevant business context.
-- Connected ordering, menu, and promotion services through REST APIs.
-- Designed backend workflows for order processing, product customization, pricing, and payments.
+- Built an **MCP tool gateway** that exposes catalog, order, promotion, customer and report
+  operations to LLMs with gateway identity headers and scope forwarding.
+- Added a **stateless page assistant** that answers using supplied page context and MCP results,
+  without conversation memory or invented business data.
+- Implemented **retention-first customer analytics**: segmentation, cohorts, campaign audiences,
+  vouchers, WhatsApp opt-in and soft-deleted customer segments.
+- Connected ordering, menu, promotion, customer and report services through REST APIs and MCP.
+- Kept a clear hexagonal boundary: domain logic independent of frameworks, transport and AI providers.
 
-The platform is split into independent Spring Boot services behind a single API gateway, with
-Vaadin admin/ordering UIs and native iPad, Android, and desktop clients.
+The platform is split into independent Spring Boot services behind a single API gateway, with a
+Vaadin operator dashboard and native iPad, Android, and desktop clients. The earlier AI chat
+ordering client remains as a separate legacy project.
 
 | Service | Responsibility |
 | --- | --- |
 | [`gateway`](https://github.com/husainahmad/gateway) | Single entry point, routing, CORS, JWT resource server |
 | [`authentication`](https://github.com/husainahmad/authentication) | Users, roles, JWT issuance |
-| [`order`](https://github.com/husainahmad/order) | Orders, configuration, reporting |
-| [`menu`](https://github.com/husainahmad/menu) | Menu, categories, products, SKUs, pricing tiers |
-| [`customer`](https://github.com/husainahmad/customer) | Customers, sessions, messages — Hexagonal Architecture |
-| [`dashboard`](https://github.com/husainahmad/dashboard) | Admin UI (Vaadin) |
-| [`ai-order`](https://github.com/husainahmad/ai-order) | AI chat ordering frontend (Vaadin, SSE streaming) |
+| [`order`](https://github.com/husainahmad/order) | Orders, payments, configuration, reporting |
+| [`menu`](https://github.com/husainahmad/menu) | Menu, categories, products, SKUs, pricing tiers, promotions |
+| [`customer`](https://github.com/husainahmad/customer) | Customers, sessions, loyalty, campaigns, retention analytics — Hexagonal Architecture |
+| [`mcp-pos-server`](https://github.com/husainahmad/mcp-pos-server) | MCP tools for catalog, order, promotion, customer and report operations |
+| [`ai-service`](https://github.com/husainahmad/ai-service) | Stateless dashboard page assistant over MCP |
+| [`dashboard`](https://github.com/husainahmad/dashboard) | Operator UI (Vaadin) |
+| [`ai-order`](https://github.com/husainahmad/ai-order) | Legacy AI chat ordering client (chat backend retired) |
 | [`ipad-order`](https://github.com/husainahmad/ipad-order) / [`android-order`](https://github.com/husainahmad/android-order) / [`desktop-order`](https://github.com/husainahmad/desktop-order) | Native clients (Swift, Kotlin, C++/Qt) |
 
-**Technology:** Java, Spring Boot, Spring AI, Ollama, LLMs, MyBatis, MySQL, REST APIs, Microservices.
+**Technology:** Java, Spring Boot, Spring AI, MCP, LLMs, Vaadin, MyBatis, MySQL, REST APIs, Microservices.
 
 ### [AI Medical Chatbot](https://github.com/husainahmad/ai-bot-medical) — Closed-Domain Assistant
 A grounded medical-information chatbot built with **Vaadin, Spring Boot, and Spring AI**.
