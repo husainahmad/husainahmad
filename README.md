@@ -16,6 +16,120 @@ platform, connecting LLMs to real product, order and customer data through backe
 
 ---
 
+## Architecture at a Glance
+
+POS Harmoni is a multi-service platform with clear runtime boundaries. Native clients and the
+Vaadin dashboard talk only to the API gateway; the gateway routes to bounded contexts that own
+their data. AI capabilities sit beside the core platform: the AI service calls MCP tools, and MCP
+tools call the same REST services under the caller's identity and scope — with no direct database
+access.
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    Dashboard[Vaadin Dashboard]
+    IPad[iPad Client]
+    Android[Android Client]
+    Desktop[Desktop Client]
+  end
+
+  Gateway[API Gateway<br/>routing · CORS · identity propagation]
+
+  subgraph Core[Core services]
+    Auth[Authentication<br/>users · roles · permissions]
+    Menu[Menu<br/>catalogue · pricing · promotions]
+    Order[Order<br/>orders · payments · reports]
+    Customer[Customer<br/>identity · loyalty · retention]
+  end
+
+  subgraph AI[AI and assistants]
+    AIService[AI Service<br/>stateless page assistant]
+    MCP[MCP POS Server<br/>tool adapter · no datasource]
+  end
+
+  Dashboard --> Gateway
+  IPad --> Gateway
+  Android --> Gateway
+  Desktop --> Gateway
+
+  Gateway --> Auth
+  Gateway --> Menu
+  Gateway --> Order
+  Gateway --> Customer
+  Gateway --> AIService
+  Gateway --> MCP
+
+  AIService --> MCP
+  MCP --> Menu
+  MCP --> Order
+  MCP --> Customer
+```
+
+### Bounded contexts and data ownership
+
+| Component | Owns | Responsibility | Integrates with |
+| --- | --- | --- | --- |
+| [`gateway`](https://github.com/husainahmad/gateway) | No business data | Single entry point, routing, CORS and caller identity/scope propagation | All backend services |
+| [`authentication`](https://github.com/husainahmad/authentication) | `db-harmoni-auth` | Login, JWT issuance/refresh, users, roles, permissions and scoped assignments | Gateway and downstream services |
+| [`menu`](https://github.com/husainahmad/menu) | `db-harmoni-master` | Brand/chain/store hierarchy, catalogue, price tiers, promotions, tables and kitchen routing | Order service (validation/pricing), gateway |
+| [`order`](https://github.com/husainahmad/order) | `db-harmoni-pos-transaction` | Order lifecycle, payments, settlement and sales reports, catalogue snapshots, idempotency | Menu, Customer (outbox), gateway |
+| [`customer`](https://github.com/husainahmad/customer) | `db-harmoni-customer` | Customer identity, sessions/messages, loyalty, campaigns and retention analytics | Order (transaction events), WhatsApp adapter, gateway |
+| [`mcp-pos-server`](https://github.com/husainahmad/mcp-pos-server) | No database | MCP tool adapter for catalogue, order, promotion, customer and report operations | Menu, order, customer, AI service |
+| [`ai-service`](https://github.com/husainahmad/ai-service) | No database | Stateless page assistant; answers from supplied page context and MCP tool results | MCP POS server |
+| [`dashboard`](https://github.com/husainahmad/dashboard) | No database | Server-side Vaadin operator UI for catalogue, organisation, promotions, customers, reports and RBAC | Gateway |
+| [`ipad-order`](https://github.com/husainahmad/ipad-order) / [`android-order`](https://github.com/husainahmad/android-order) / [`desktop-order`](https://github.com/husainahmad/desktop-order) | No shared backend data | Native POS clients for ordering, payment and printing | Gateway |
+| [`ai-order`](https://github.com/husainahmad/ai-order) | No shared backend data | Legacy AI chat ordering client; the backend chat path is retired | Customer service |
+
+### Architecture principles
+
+- **Bounded contexts own their data.** Each service has its own schema; there are no shared
+  database tables across catalogue, orders, customers and access control.
+- **Checkout is synchronous; customer growth is event-driven.** Order confirmation calls the menu
+  service for basket validation and promotion pricing. After persistence, an outbox relay sends
+  transaction events to the customer service for loyalty, retention and analytics.
+- **Orders are idempotent and catalogue-priced.** Order creation is guarded by an idempotency key
+  and a unique database constraint. Product names, SKU prices and promotion results are snapshotted
+  at sale time.
+- **Identity and scope follow the request.** The gateway propagates caller identity, roles,
+  permissions and scopes; downstream services apply RBAC and data-scope rules.
+- **AI is a consumer, not a source of truth.** The AI and MCP services own no data and never bypass
+  the domain services. MCP tools reuse the same REST APIs and permission model.
+- **Adapters where complexity warrants.** Authentication, customer, MCP and AI services use
+  ports-and-adapters; menu and order keep layered boundaries with transport isolated from domain
+  logic.
+
+### Key request flows
+
+```text
+POS sale
+Client -> Gateway -> Order
+Order -> Menu: validate basket and calculate promotion price
+Order -> order database: persist order, lines, snapshots and outbox
+Order --outbox relay--> Customer: transaction event for loyalty and retention
+```
+
+```text
+AI page assistant
+Dashboard -> AI Service: question + current page context
+AI Service -> MCP POS Server: tool call
+MCP POS Server -> Menu / Order / Customer: existing REST APIs with caller identity and scope
+AI Service -> Dashboard: grounded, stateless answer
+```
+
+### AI and MCP boundary
+
+- The MCP server has **no datasource**; it adapts existing business services for LLM tool calls.
+- MCP forwards `X-Username`, `X-Roles`, `X-Permissions` and `X-Scopes`, so existing RBAC and scope
+  rules still apply.
+- Read tools cap broad result sets; write tools require explicit confirmation before calling a
+  downstream service.
+- The page assistant is **stateless**: it receives page context with every request and keeps no
+  conversation memory.
+- Prices, orders and customer records remain authoritative in the domain services — never in the
+  LLM or the assistant.
+
+---
+
 ## Tech Stack
 
 ![Java](https://img.shields.io/badge/Java-ED8B00?logo=openjdk&logoColor=white)
@@ -51,33 +165,20 @@ An independent POS platform for restaurant operations: order management, menu ma
 payments, promotions, customer retention, and reporting — with a stateless page assistant
 powered by Spring AI and MCP tools.
 
-- Built an **MCP tool gateway** that exposes catalog, order, promotion, customer and report
+- Built an **MCP tool service** that exposes catalog, order, promotion, customer and report
   operations to LLMs with gateway identity headers and scope forwarding.
 - Added a **stateless page assistant** that answers using supplied page context and MCP results,
   without conversation memory or invented business data.
 - Implemented **retention-first customer analytics**: segmentation, cohorts, campaign audiences,
   vouchers, WhatsApp opt-in and soft-deleted customer segments.
-- Connected ordering, menu, promotion, customer and report services through REST APIs and MCP.
-- Kept a clear hexagonal boundary: domain logic independent of frameworks, transport and AI providers.
+- Connected ordering, menu, promotion, customer and report services through REST APIs, with a
+  transactional outbox for customer growth events.
+- Kept explicit bounded contexts: ports-and-adapters in authentication, customer, MCP and AI
+  services, and layered transport/domain boundaries in menu and order.
+- Delivered through a Vaadin operator dashboard and native iPad, Android and desktop clients
+  behind the gateway; the earlier AI chat ordering client remains as a separate legacy project.
 
-The platform is split into independent Spring Boot services behind a single API gateway, with a
-Vaadin operator dashboard and native iPad, Android, and desktop clients. The earlier AI chat
-ordering client remains as a separate legacy project.
-
-| Service | Responsibility |
-| --- | --- |
-| [`gateway`](https://github.com/husainahmad/gateway) | Single entry point, routing, CORS, JWT resource server |
-| [`authentication`](https://github.com/husainahmad/authentication) | Users, roles, JWT issuance |
-| [`order`](https://github.com/husainahmad/order) | Orders, payments, configuration, reporting |
-| [`menu`](https://github.com/husainahmad/menu) | Menu, categories, products, SKUs, pricing tiers, promotions |
-| [`customer`](https://github.com/husainahmad/customer) | Customers, sessions, loyalty, campaigns, retention analytics — Hexagonal Architecture |
-| [`mcp-pos-server`](https://github.com/husainahmad/mcp-pos-server) | MCP tools for catalog, order, promotion, customer and report operations |
-| [`ai-service`](https://github.com/husainahmad/ai-service) | Stateless dashboard page assistant over MCP |
-| [`dashboard`](https://github.com/husainahmad/dashboard) | Operator UI (Vaadin) |
-| [`ai-order`](https://github.com/husainahmad/ai-order) | Legacy AI chat ordering client (chat backend retired) |
-| [`ipad-order`](https://github.com/husainahmad/ipad-order) / [`android-order`](https://github.com/husainahmad/android-order) / [`desktop-order`](https://github.com/husainahmad/desktop-order) | Native clients (Swift, Kotlin, C++/Qt) |
-
-**Technology:** Java, Spring Boot, Spring AI, MCP, LLMs, Vaadin, MyBatis, MySQL, REST APIs, Microservices.
+**Technology:** Java, Spring Boot, Spring AI, MCP, LLMs, Vaadin, MyBatis, MySQL, REST APIs, Microservices, Transactional Outbox.
 
 ### [AI Medical Chatbot](https://github.com/husainahmad/ai-bot-medical) — Closed-Domain Assistant
 A grounded medical-information chatbot built with **Vaadin, Spring Boot, and Spring AI**.
